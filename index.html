@@ -105,16 +105,13 @@ document.getElementById('headerLogo').src=LOGO;
 
 const $=id=>document.getElementById(id);
 const read=(key,def)=>{try{return JSON.parse(localStorage.getItem(key))??def}catch(e){return def}};
-const save=(key,val)=>{try{localStorage.setItem(key,JSON.stringify(val))}catch(e){alert('This device cannot save more local data.')}};
+const save=(key,val)=>{try{localStorage.setItem(key,JSON.stringify(val));if(key==='letchat_contacts'&&current?.phone)localStorage.setItem('letchat_contacts_'+current.phone,JSON.stringify(val))}catch(e){alert('This device cannot save more local data.')}};
 let users=read('letchat_users',[]), current=read('letchat_current',null);
-let contacts=read('letchat_contacts',[
- {name:'Amara Johnson',phone:'',last:'Hey! How are you?',time:'10:42',messages:[]},
- {name:'Daniel Okafor',phone:'',last:'See you soon',time:'09:15',messages:[]},
- {name:'Mum',phone:'',last:'God bless you ❤️',time:'Yesterday',messages:[]},
- {name:'Tobi Ade',phone:'',last:'Thanks bro',time:'Yesterday',messages:[]},
- {name:'Zainab',phone:'',last:'Good morning',time:'Monday',messages:[]}
-]);
-let statuses=read('letchat_statuses',[{name:'Amara',text:'Enjoying my day ☀️'},{name:'Daniel',text:'Have a great day!'},{name:'Zainab',text:'Hello everyone'}]);
+let contacts=read('letchat_contacts',[]);
+const DEMO_CHAT_NAMES=['Amara Johnson','Daniel Okafor','Mum','Tobi Ade','Zainab'];
+contacts=contacts.filter(c=>!DEMO_CHAT_NAMES.includes(c.name));
+save('letchat_contacts',contacts);
+let statuses=read('letchat_statuses',[]);
 let followed=read('letchat_followed',[]), calls=read('letchat_calls',[]), activeChat=null, tab='chats', authMode='signup';
 
 const countries=[['Nigeria','+234'],['United States','+1'],['United Kingdom','+44'],['Ghana','+233'],['South Africa','+27'],['Kenya','+254'],['Uganda','+256'],['Tanzania','+255'],['Cameroon','+237'],['Benin','+229'],['Togo','+228'],['Ivory Coast','+225'],['Liberia','+231'],['Sierra Leone','+232'],['Senegal','+221'],['Egypt','+20'],['India','+91'],['Pakistan','+92'],['Bangladesh','+880'],['China','+86'],['Japan','+81'],['South Korea','+82'],['UAE','+971'],['Saudi Arabia','+966'],['Qatar','+974'],['Turkey','+90'],['Germany','+49'],['France','+33'],['Italy','+39'],['Spain','+34'],['Portugal','+351'],['Netherlands','+31'],['Belgium','+32'],['Switzerland','+41'],['Sweden','+46'],['Norway','+47'],['Ireland','+353'],['Australia','+61'],['New Zealand','+64'],['Brazil','+55'],['Mexico','+52'],['Argentina','+54'],['Jamaica','+1-876'],['Canada','+1'],['Russia','+7'],['Ukraine','+380'],['Indonesia','+62'],['Malaysia','+60'],['Singapore','+65'],['Philippines','+63'],['Thailand','+66']];
@@ -128,11 +125,11 @@ $('authForm').addEventListener('submit',e=>{
  if(!$('phone').value.trim()||!password|| (authMode==='signup'&&!name)){alert('Please complete all required fields.');return}
  if(authMode==='signup'){
   if(users.some(u=>u.phone===phone)){alert('This phone number already has an account on this device. Please log in.');setAuthMode('login');return}
-  current={name,phone,password,about:'Hey there! I am using Let Chat.',photo:''};users.push(current);save('letchat_users',users);save('letchat_current',current);enterApp();
+  current={name,phone,password,about:'Hey there! I am using Let Chat.',photo:''};users.push(current);save('letchat_users',users);contacts=[];save('letchat_contacts_'+phone,contacts);save('letchat_contacts',contacts);save('letchat_current',current);enterApp();
  }else{
   let u=users.find(u=>u.phone===phone&&u.password===password);
   if(!u){alert('Account not found on this device, or password is incorrect.');return}
-  current=u;save('letchat_current',current);enterApp();
+  current=u;contacts=read('letchat_contacts_'+phone,[]).filter(c=>!DEMO_CHAT_NAMES.includes(c.name));save('letchat_contacts',contacts);save('letchat_current',current);enterApp();
  }
 });
 function showTab(t){tab=t;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));$('plus').style.display=t==='chats'?'block':'none';render()}
@@ -146,8 +143,7 @@ function render(){
  }else if(tab==='feed'){
   main.innerHTML=`<div class="sectionTitle">Stories</div><div style="white-space:nowrap;overflow-x:auto">${`<div class="story" onclick="addStatus()">${avatar('＋')}<small>My status</small></div>`+statuses.map(s=>`<div class="story" onclick="viewStatus('${encodeURIComponent(s.name)}')">${avatar(s.name)}<small>${escapeHTML(s.name)}</small></div>`).join('')}</div><div class="sectionTitle">Recent updates</div>`+statuses.map(s=>`<div class="item" onclick="viewStatus('${encodeURIComponent(s.name)}')">${avatar(s.name)}<div class="info"><b>${escapeHTML(s.name)}</b><span class="muted">${escapeHTML(s.text)}</span></div></div>`).join('');
  }else if(tab==='channels'){
-  let names=['Let Chat News','Technology Daily','Football Updates','Music & Entertainment','Learning Hub'];
-  main.innerHTML='<div class="sectionTitle">Discover channels</div>'+names.map(n=>`<div class="item">${avatar(n)}<div class="info"><b>${n}</b><span class="muted">Updates from ${n}</span></div><button class="yellow" onclick="toggleFollow('${n}',this)">${followed.includes(n)?'Following':'Follow'}</button></div>`).join('');
+  main.innerHTML='<div class="sectionTitle">Channels</div><div class="empty">No channels yet. Create a channel to get started.</div>';
  }else if(tab==='calls'){
   main.innerHTML='<div class="sectionTitle">Recent calls</div>'+(calls.length?calls.map(c=>`<div class="item" onclick="startCall('${encodeURIComponent(c.name)}','Audio')">${avatar(c.name)}<div class="info"><b>${escapeHTML(c.name)}</b><span class="muted">${escapeHTML(c.type)} · ${escapeHTML(c.time)}</span></div><span>☎</span></div>`).join(''):'<div class="empty">No calls yet.</div>')+'<div class="muted" style="padding:15px 0">Calls are visual demos only; no phone or internet call is placed.</div>';
  }else{
@@ -213,7 +209,7 @@ function openChannel(enc){let name=decodeURIComponent(enc),c=channels.find(x=>x.
 function postChannel(enc){let name=decodeURIComponent(enc),c=channels.find(x=>x.name===name);if(!c){c={name,posts:[]};channels.unshift(c)}c.posts=c.posts||[];let t=$('chPost').value.trim();if(!t)return;c.posts.unshift({text:t,time:Date.now()});save('letchat_channels',channels);closeModal();openChannel(enc)}
 function followChannel(enc,btn){let n=decodeURIComponent(enc);followed=followed.includes(n)?followed.filter(x=>x!==n):[...followed,n];save('letchat_followed',followed);btn.textContent=followed.includes(n)?'Following':'Follow'}
 const renderBase=render;
-render=function(){if(tab==='channels'){let defaults=['Let Chat News','Technology','Football','Music','Learning'].map(name=>({name,description:'Latest updates and stories'})),all=[...channels,...defaults.filter(d=>!channels.some(c=>c.name===d.name))];$('main').innerHTML='<div class="sectionTitle">Channels</div><button class="yellow" onclick="createChannelPrompt()">＋ Create channel</button>'+all.map(c=>`<div class="item" onclick="openChannel('${encodeURIComponent(c.name)}')">${avatar(c.name)}<div class="info"><b>${escapeHTML(c.name)}</b><span class="muted">${escapeHTML(c.description||'')}</span></div><button class="yellow" onclick="event.stopPropagation();followChannel('${encodeURIComponent(c.name)}',this)">${followed.includes(c.name)?'Following':'Follow'}</button></div>`).join('');return}renderBase()};
+render=function(){if(tab==='channels'){const visible=(channels||[]).filter(c=>c&&c.name&&(c.createdBy===current?.phone||followed.includes(c.name)));$('main').innerHTML='<div class="sectionTitle">Channels</div><button class="yellow" onclick="createChannelPrompt()">＋ Create channel</button>'+(visible.length?visible.map(c=>`<div class="item" onclick="openChannel('${encodeURIComponent(c.name)}')">${avatar(c.name)}<div class="info"><b>${escapeHTML(c.name)}</b><span class="muted">${escapeHTML(c.description||'')}</span></div><span style="color:#FFC300">${followed.includes(c.name)?'Following':'Created'}</span></div>`).join(''):'<div class="empty">No channels yet. Create a channel to get started.</div>');return}renderBase()};
 function addStatus(){showModal(`<h3 style="color:#FFC300">Add status</h3><textarea id="statusText" class="field" placeholder="What's on your mind?"></textarea><label class="muted">Photo / video <input id="statusFile" type="file" accept="image/*,video/*" class="field"></label><button class="yellow full" onclick="publishStatus()">Post status</button><button class="yellow full" onclick="closeModal()">Cancel</button>`)}
 function publishStatus(){let text=$('statusText').value.trim(),f=$('statusFile').files[0];if(!text&&!f)return alert('Add text or choose a photo/video');let item={name:'My status',text,time:Date.now(),likes:0,replies:[]},done=()=>{statuses.unshift(item);save('letchat_statuses',statuses);closeModal();render()};if(f){if(f.size>1800000)return alert('Choose a file smaller than 1.8 MB');let r=new FileReader();r.onload=()=>{item.data=r.result;item.media=f.type.startsWith('video/')?'video':'image';done()};r.readAsDataURL(f)}else done()}
 function viewStatus(enc){let n=decodeURIComponent(enc),i=statuses.findIndex(x=>x.name===n);if(i>=0)showStatusAt(i)}
@@ -388,6 +384,384 @@ async function startSupabaseRealtime(){
  .subscribe(status=>{if(status==='SUBSCRIBED')console.log('Let Chat Supabase Realtime connected');});
 }
 startSupabaseRealtime();
+
+/* Long-press chat actions, favorites, hidden/blocked contacts, and offline queue. */
+const CONTACT_FLAGS_KEY=()=>`letchat_contact_flags_${current?.phone||'guest'}`;
+const getContactFlags=()=>read(CONTACT_FLAGS_KEY(),{});
+const putContactFlags=o=>save(CONTACT_FLAGS_KEY(),o);
+let longPressTimer=null,longPressFired=false;
+function openContactActions(encodedName){
+ const name=decodeURIComponent(encodedName),flags=getContactFlags(),f=flags[name]||{};
+ showModal(`<h3 style="color:#FFC300">${escapeHTML(name)}</h3>
+ <button class="menuItem" onclick="deleteContact('${encodeURIComponent(name)}')">Delete Contact</button>
+ <button class="menuItem" onclick="toggleBlockContact('${encodeURIComponent(name)}')">${f.blocked?'Unblock Contact':'Block Contact'}</button>
+ <button class="menuItem" onclick="toggleFavoriteContact('${encodeURIComponent(name)}')">${f.favorite?'Remove from Favorites':'Add to Favorites'}</button>
+ <button class="menuItem" onclick="toggleHideContact('${encodeURIComponent(name)}')">${f.hidden?'Unhide Chat':'Hide Chat'}</button>
+ <button class="yellow full" onclick="closeModal()">Cancel</button>`);
+}
+function deleteContact(enc){const n=decodeURIComponent(enc);if(!confirm(`Delete ${n} and its chat from this device?`))return;contacts=contacts.filter(c=>c.name!==n);save('letchat_contacts',contacts);if(activeChat===n)closeChat();closeModal();render();}
+function toggleBlockContact(enc){const n=decodeURIComponent(enc),o=getContactFlags();o[n]=o[n]||{};o[n].blocked=!o[n].blocked;putContactFlags(o);closeModal();render();}
+function toggleFavoriteContact(enc){const n=decodeURIComponent(enc),o=getContactFlags();o[n]=o[n]||{};o[n].favorite=!o[n].favorite;putContactFlags(o);closeModal();render();}
+function toggleHideContact(enc){const n=decodeURIComponent(enc),o=getContactFlags();o[n]=o[n]||{};o[n].hidden=!o[n].hidden;putContactFlags(o);closeModal();render();}
+function attachLongPressHandlers(){
+ if(tab!=='chats')return;
+ const flags=getContactFlags();
+ [...$('main').querySelectorAll('.item')].forEach(el=>{
+  const name=el.querySelector('.info b')?.textContent;if(!name)return;
+  const f=flags[name]||{};if(f.favorite){el.style.order='-1';el.insertAdjacentHTML('afterbegin','<span style="color:#FFC300;margin-right:3px">★</span>')}
+  const start=e=>{if(e.type==='mousedown'&&e.button!==0)return;longPressFired=false;clearTimeout(longPressTimer);longPressTimer=setTimeout(()=>{longPressFired=true;openContactActions(encodeURIComponent(name));},550)};
+  const cancel=()=>clearTimeout(longPressTimer);
+  el.addEventListener('touchstart',start,{passive:true});el.addEventListener('touchend',cancel);el.addEventListener('touchmove',cancel,{passive:true});el.addEventListener('mousedown',start);el.addEventListener('mouseup',cancel);el.addEventListener('mouseleave',cancel);
+  el.addEventListener('click',e=>{if(longPressFired){e.preventDefault();e.stopImmediatePropagation();longPressFired=false;}},true);
+ });
+}
+const renderBeforeContactActions=render;
+render=function(){
+ renderBeforeContactActions();
+ if(tab==='chats'){
+  const flags=getContactFlags();
+  [...$('main').querySelectorAll('.item')].forEach(el=>{
+   const n=el.querySelector('.info b')?.textContent;if(!n)return;
+   const f=flags[n]||{};if(f.hidden||f.blocked)el.remove();
+  });
+  const items=[...$('main').querySelectorAll('.item')];items.sort((a,b)=>{const an=a.querySelector('.info b')?.textContent,bn=b.querySelector('.info b')?.textContent;return Number(!!flags[bn]?.favorite)-Number(!!flags[an]?.favorite)}).forEach(x=>$('main').appendChild(x));
+  if(!$('main').querySelector('.item')&&!$('main').querySelector('.empty'))$('main').innerHTML='<div class="empty">No chats yet. Tap + to start a chat.</div>';
+  attachLongPressHandlers();
+ }
+};
+
+/* Offline banner: cached conversations remain accessible; unsent messages stay pending locally. */
+let pendingCloudMessages=read('letchat_pending_messages',[]);
+function ensureNetworkBanner(){
+ if(!$('networkBanner')){const b=document.createElement('div');b.id='networkBanner';b.style.cssText='display:none;background:#FFC300;color:#000;text-align:center;padding:6px;font-weight:bold;font-size:12px';const h=document.querySelector('header');if(h)h.insertAdjacentElement('afterend',b);}
+ updateNetworkBanner();
+}
+function updateNetworkBanner(){const b=$('networkBanner');if(!b)return;b.textContent=navigator.onLine?'':'You are offline';b.style.display=navigator.onLine?'none':'block';}
+window.addEventListener('online',()=>{updateNetworkBanner();flushPendingMessages()});
+window.addEventListener('offline',updateNetworkBanner);
+const originalCloudRenderMessages=renderMessages;
+renderMessages=function(){
+ if(!$('messages'))return;
+ const merged=[...cloudMessages,...pendingCloudMessages.map((m,i)=>({...m,id:`pending-${i}`,pending:true}))];
+ $('messages').innerHTML=merged.map(m=>{
+  const mine=!!current&&m.username===current.name,when=m.created_at?new Date(m.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):m.time||'';
+  return `<div class="bubble ${mine?'mine':''}"><b style="display:block;font-size:11px;margin-bottom:4px;color:${mine?'#4a3900':'#9a7100'}">${escapeHTML(m.username||'Guest')}</b>${escapeHTML(m.text||'')}<small>${escapeHTML(when)} ${mine?(m.pending?'✓':'✓'):''}${m.pending?' · Pending':''}</small></div>`;
+ }).join('')||'<div class="empty">No messages yet. Send the first message!</div>';
+ $('messages').scrollTop=$('messages').scrollHeight;
+};
+const originalSupabaseSendMessage=sendMessage;
+sendMessage=async function(text,type='text',extra={}){
+ const messageText=String(text||'').trim();if(!messageText)return;
+ if(type!=='text'&&type!=='sticker'){alert('Supabase messages table stores text only.');return;}
+ const item={username:(current&&current.name)||'Guest',text:messageText,time:new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),created_at:null};
+ if(!navigator.onLine){pendingCloudMessages.push(item);save('letchat_pending_messages',pendingCloudMessages);renderMessages();return;}
+ try{
+  const {data,error}=await supabaseClient.from('messages').insert([{username:item.username,text:item.text}]).select('id,username,text,created_at').single();
+  if(error)throw error;
+  if(data&&!cloudMessages.some(m=>m.id===data.id)){cloudMessages.push(data);cloudMessages.sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));save('letchat_cloud_cache',cloudMessages);}
+  const c=chatObj();if(c){c.last=messageText;c.time=item.time;save('letchat_contacts',contacts);}renderMessages();
+ }catch(err){console.error('Supabase send failed; queued locally:',err);pendingCloudMessages.push(item);save('letchat_pending_messages',pendingCloudMessages);renderMessages();}
+};
+async function flushPendingMessages(){
+ if(!navigator.onLine||!pendingCloudMessages.length)return;
+ const queue=[...pendingCloudMessages];pendingCloudMessages=[];save('letchat_pending_messages',pendingCloudMessages);
+ for(let i=0;i<queue.length;i++){
+  const m=queue[i];
+  try{const {data,error}=await supabaseClient.from('messages').insert([{username:m.username,text:m.text}]).select('id,username,text,created_at').single();if(error)throw error;if(data&&!cloudMessages.some(x=>x.id===data.id))cloudMessages.push(data);save('letchat_cloud_cache',cloudMessages);}
+  catch(e){pendingCloudMessages.push(m,...queue.slice(i+1));save('letchat_pending_messages',pendingCloudMessages);break;}
+ }
+ save('letchat_pending_messages',pendingCloudMessages);renderMessages();
+}
+const previousRealtimeStart=startSupabaseRealtime;
+startSupabaseRealtime=async function(){ensureNetworkBanner();if(!navigator.onLine){cloudMessages=read('letchat_cloud_cache',[]);cloudMessagesReady=true;renderMessages();return;}await previousRealtimeStart();save('letchat_cloud_cache',cloudMessages);await flushPendingMessages();};
+ensureNetworkBanner();
+if(navigator.onLine)flushPendingMessages();
+
+
+/* FINAL FIX PACK: reliable text sending, delivery labels, real channel list, and deduplicated contacts. */
+channels=(channels||[]).filter(c=>c&&String(c.name||'').trim());
+followed=(followed||[]).filter(n=>String(n||'').trim());
+save('letchat_channels',channels);save('letchat_followed',followed);
+
+function normalizedPhone(v){let d=String(v||'').replace(/[^0-9]/g,'');if(d.startsWith('00'))d=d.slice(2);if(d.length===11&&d.startsWith('0'))d='234'+d.slice(1);return d;}
+function dedupeContacts(list){
+ const out=[],seen=new Set();
+ for(const c of (Array.isArray(list)?list:[])){
+  const phone=normalizedPhone(c.phone), name=String(c.name||'').trim();
+  const key=phone?'p:'+phone:'n:'+name.toLowerCase();
+  if(!name||seen.has(key))continue;seen.add(key);out.push({...c,name,phone:c.phone||''});
+ }
+ return out;
+}
+contacts=dedupeContacts(contacts);localPhoneContacts=dedupeContacts(localPhoneContacts);
+save('letchat_contacts',contacts);save('letchat_phone_contacts',localPhoneContacts);
+
+/* Profiles are needed for reliable cross-device On LetChat lookup. See SQL below the download instructions. */
+let letchatRegisteredPhones=new Set();
+async function refreshRegisteredPhones(){
+ const nums=[...new Set(localPhoneContacts.map(c=>normalizedPhone(c.phone)).filter(Boolean))];
+ if(!nums.length){letchatRegisteredPhones=new Set();return;}
+ try{
+  const {data,error}=await supabaseClient.from('profiles').select('phone').in('phone',nums);
+  if(error)throw error;
+  letchatRegisteredPhones=new Set((data||[]).map(x=>normalizedPhone(x.phone)));
+ }catch(e){console.warn('Let Chat account lookup unavailable. Run the profiles SQL to enable badges.',e);letchatRegisteredPhones=new Set();}
+}
+function renderPhoneContacts(){
+ localPhoneContacts=dedupeContacts(localPhoneContacts);save('letchat_phone_contacts',localPhoneContacts);
+ let q=($('contactSearch')?.value||'').toLowerCase();
+ let list=localPhoneContacts.filter(c=>(c.name+' '+(c.phone||'')).toLowerCase().includes(q));
+ $('phoneContactList').innerHTML=list.length?list.map(c=>{
+  const on=letchatRegisteredPhones.has(normalizedPhone(c.phone));
+  const badge=on?'<span style="color:#35b86b;font-weight:800;white-space:nowrap">✓ On LetChat</span>':'<button class="yellow" onclick="event.stopPropagation();inviteContact(\''+encodeURIComponent(c.phone||'')+'\')">Invite</button>';
+  return '<div class="item" onclick="startContactChat(decodeURIComponent(\''+encodeURIComponent(c.name)+'\'),decodeURIComponent(\''+encodeURIComponent(c.phone||'')+'\'))">'+avatar(c.name)+'<div class="info"><b>'+escapeHTML(c.name)+'</b><span class="muted">'+escapeHTML(c.phone||'No phone number')+'</span></div>'+badge+'</div>';
+ }).join(''):'<div class="empty">No saved contacts found.</div>';
+}
+function inviteContact(enc){const phone=decodeURIComponent(enc);const msg=encodeURIComponent('Join me on Let Chat!');const digits=phone.replace(/\D/g,'');if(!digits){alert('This contact has no phone number.');return;}window.open('https://wa.me/'+digits+'?text='+msg,'_blank');}
+const previousAddPhoneContact=addPhoneContact;
+addPhoneContact=function(name,phone){
+ name=String(name||'').trim();phone=String(phone||'').trim();
+ const key=normalizedPhone(phone);
+ const old=localPhoneContacts.find(x=>key?normalizedPhone(x.phone)===key:x.name.toLowerCase()===name.toLowerCase());
+ if(old){if(phone)old.phone=phone;if(name)old.name=name;}else localPhoneContacts.push({name,phone});
+ localPhoneContacts=dedupeContacts(localPhoneContacts);save('letchat_phone_contacts',localPhoneContacts);
+};
+const previousStartContactChat=startContactChat;
+startContactChat=function(name,phone=''){
+ const key=normalizedPhone(phone);
+ let c=contacts.find(x=>key?normalizedPhone(x.phone)===key:x.name.toLowerCase()===String(name).toLowerCase());
+ if(!c){c={name,phone,last:'No messages yet',time:'',messages:[]};contacts.unshift(c);}else{if(phone)c.phone=phone;if(name)c.name=name;}
+ contacts=dedupeContacts(contacts);save('letchat_contacts',contacts);closeModal();showTab('chats');openChat(encodeURIComponent(c.name));
+};
+
+/* Channels are empty until the user creates one or follows an actual channel. */
+const priorFinalRender=render;
+render=function(){
+ if(tab==='channels'){
+  channels=(channels||[]).filter(c=>c&&String(c.name||'').trim());
+  const visible=channels.filter(c=>c.createdBy===current?.phone||followed.includes(c.name));
+  $('main').innerHTML='<div class="sectionTitle">Channels</div><button class="yellow" onclick="createChannelPrompt()">＋ Create channel</button>'+
+   (visible.length?visible.map(c=>`<div class="item" onclick="openChannel('${encodeURIComponent(c.name)}')">${avatar(c.name)}<div class="info"><b>${escapeHTML(c.name)}</b><span class="muted">${escapeHTML(c.description||'')}</span></div><span style="color:#FFC300">${followed.includes(c.name)?'Following':'Created'}</span></div>`).join(''):'<div class="empty">No channels yet. Create a channel or follow one to see it here.</div>');
+  return;
+ }
+ priorFinalRender();
+};
+const priorCreateChannel=createChannel;
+createChannel=function(){
+ const name=$('chName').value.trim();if(!name)return alert('Enter a channel name');
+ if(channels.some(c=>c.name.toLowerCase()===name.toLowerCase()))return alert('This channel already exists.');
+ const c={name,description:$('chDesc').value.trim(),posts:[],createdBy:current?.phone||'local'};
+ const f=$('chPhoto').files[0],done=()=>{channels.unshift(c);save('letchat_channels',channels);closeModal();showTab('channels');};
+ if(f){const r=new FileReader();r.onload=()=>{c.photo=r.result;done();};r.readAsDataURL(f);}else done();
+};
+
+/* Text-first send handler: never replace typed text with the sticker value. */
+let deliveryById=read('letchat_delivery_status',{});
+let activeSendingIds=new Set();
+function finalMessageMarkup(m){
+ const mine=!!current&&m.username===current.name;
+ const when=m.created_at?new Date(m.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):m.time||'';
+ const status=m.pending?'Pending':(m.id&&deliveryById[m.id])||'Sent';
+ const ticks=status==='Delivered'?'✓✓':status==='Sent'?'✓':'';
+ return `<div class="bubble ${mine?'mine':''}"><b style="display:block;font-size:11px;margin-bottom:4px;color:${mine?'#4a3900':'#9a7100'}">${escapeHTML(m.username||'Guest')}</b><span class="messageText">${escapeHTML(String(m.text??''))}</span><small>${escapeHTML(when)} ${mine?ticks:''}${m.pending?' · Pending':(mine?' · '+status:'')}</small></div>`;
+}
+renderMessages=function(){
+ if(!$('messages'))return;
+ const merged=[...cloudMessages,...pendingCloudMessages.map((m,i)=>({...m,id:m.localId||`pending-${i}`,pending:true}))];
+ $('messages').innerHTML=merged.map(finalMessageMarkup).join('')||'<div class="empty">No messages yet. Send the first message!</div>';
+ $('messages').scrollTop=$('messages').scrollHeight;
+};
+async function finalSendMessage(rawText,type='text',extra={}){
+ const messageText=String(rawText??'').trim();if(!messageText)return;
+ if(type!=='text'&&type!=='sticker'){alert('This Supabase messages table supports text and emoji stickers only.');return;}
+ const item={localId:'local-'+Date.now()+'-'+Math.random().toString(36).slice(2),username:current?.name||'Guest',text:messageText,type,time:new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),created_at:null};
+ if(!navigator.onLine){pendingCloudMessages.push(item);save('letchat_pending_messages',pendingCloudMessages);renderMessages();return;}
+ /* Show the message immediately as Pending while Supabase confirms the insert. */
+ pendingCloudMessages.push(item);save('letchat_pending_messages',pendingCloudMessages);
+ activeSendingIds.add(item.localId);renderMessages();
+ try{
+  const {data,error}=await supabaseClient.from('messages').insert([{username:item.username,text:messageText}]).select('id,username,text,created_at').single();
+  if(error)throw error;
+  if(data&&!cloudMessages.some(m=>String(m.id)===String(data.id))){cloudMessages.push(data);cloudMessages.sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));}
+  if(data){deliveryById[data.id]='Sent';save('letchat_delivery_status',deliveryById);}
+  pendingCloudMessages=pendingCloudMessages.filter(x=>x.localId!==item.localId);save('letchat_pending_messages',pendingCloudMessages);
+  const c=chatObj();if(c){c.last=messageText;c.time=item.time;save('letchat_contacts',contacts);}
+ }catch(err){
+  console.error('Supabase insert failed:',err);
+  pendingCloudMessages.push(item);save('letchat_pending_messages',pendingCloudMessages);
+ }finally{activeSendingIds.delete(item.localId);renderMessages();}
+}
+sendMessage=finalSendMessage;
+$('sendForm').onsubmit=async function(e){
+ e.preventDefault();e.stopPropagation();
+ const input=$('messageInput');const typed=String(input.value||'').trim();
+ if(!typed)return;
+ input.value='';await finalSendMessage(typed,'text');
+};
+
+/* Realtime connection state + refresh registered-account badges. */
+if(cloudChannel&&typeof cloudChannel.unsubscribe==='function'){try{cloudChannel.unsubscribe();}catch(e){}}
+cloudChannel=null;
+startSupabaseRealtime=async function(){
+ ensureNetworkBanner();
+ if(!navigator.onLine){cloudMessages=read('letchat_cloud_cache',[]);cloudMessagesReady=true;renderMessages();return;}
+ const {data,error}=await supabaseClient.from('messages').select('id,username,text,created_at').order('created_at',{ascending:true}).limit(500);
+ if(!error){cloudMessages=data||[];cloudMessagesReady=true;save('letchat_cloud_cache',cloudMessages);}else{cloudMessages=read('letchat_cloud_cache',[]);cloudMessagesReady=true;console.error('Messages load failed:',error);}
+ renderMessages();
+ if(!cloudChannel){
+  cloudChannel=supabaseClient.channel('letchat-messages-live-v2')
+   .on('postgres_changes',{event:'INSERT',schema:'public',table:'messages'},payload=>{
+    const m=payload.new;if(!m)return;
+    const exists=cloudMessages.some(x=>String(x.id)===String(m.id));
+    if(!exists){cloudMessages.push(m);cloudMessages.sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));save('letchat_cloud_cache',cloudMessages);}
+    /* A sender's own Realtime echo confirms sync, not recipient delivery. Keep status Sent. */
+    renderMessages();
+   }).subscribe(status=>{if(status==='SUBSCRIBED'){console.log('Let Chat Realtime subscribed');flushPendingMessages();}});
+ }
+ await refreshRegisteredPhones();if($('phoneContactList'))renderPhoneContacts();
+};
+const oldFlushPending=flushPendingMessages;
+flushPendingMessages=async function(){
+ if(!navigator.onLine||!pendingCloudMessages.length)return;
+ const queue=[...pendingCloudMessages];pendingCloudMessages=[];save('letchat_pending_messages',pendingCloudMessages);
+ for(let i=0;i<queue.length;i++){
+  const m=queue[i];
+  try{
+   const {data,error}=await supabaseClient.from('messages').insert([{username:m.username,text:m.text}]).select('id,username,text,created_at').single();if(error)throw error;
+   if(data&&!cloudMessages.some(x=>String(x.id)===String(data.id))){cloudMessages.push(data);deliveryById[data.id]='Sent';}
+   save('letchat_cloud_cache',cloudMessages);save('letchat_delivery_status',deliveryById);
+  }catch(e){pendingCloudMessages.push(m,...queue.slice(i+1));save('letchat_pending_messages',pendingCloudMessages);break;}
+ }
+ renderMessages();
+};
+window.addEventListener('online',()=>{updateNetworkBanner();startSupabaseRealtime();});
+window.addEventListener('offline',updateNetworkBanner);
+
+/* Publish this device account profile so other users can identify the number as On LetChat. */
+async function publishCurrentProfile(){
+ if(!current?.phone||!current?.name||!navigator.onLine)return;
+ const phone=normalizedPhone(current.phone);
+ try{const {error}=await supabaseClient.from('profiles').upsert({phone,name:current.name},{onConflict:'phone'});if(error)throw error;}
+ catch(e){console.warn('Profile sync unavailable; run the profiles SQL and policies.',e);}
+}
+$('authForm').addEventListener('submit',()=>{setTimeout(()=>{if(current)publishCurrentProfile();},0);});
+window.addEventListener('online',()=>{publishCurrentProfile();refreshRegisteredPhones();});
+
+refreshRegisteredPhones();
+if(navigator.onLine){publishCurrentProfile();startSupabaseRealtime();}else{cloudMessages=read('letchat_cloud_cache',[]);cloudMessagesReady=true;renderMessages();}
+
+
+/* FINAL CLEANUP: text-first messages, explicit Sent/Failed states, and user-created channels only. */
+let failedCloudMessages=read('letchat_failed_messages',[]);
+// Old offline queue entries are surfaced as retryable failures rather than remaining Pending forever.
+if(Array.isArray(pendingCloudMessages)&&pendingCloudMessages.length){
+ failedCloudMessages=[...failedCloudMessages,...pendingCloudMessages.map(m=>({...m,localId:m.localId||('retry-'+Date.now()+'-'+Math.random().toString(36).slice(2))}))];
+ pendingCloudMessages=[];save('letchat_pending_messages',pendingCloudMessages);save('letchat_failed_messages',failedCloudMessages);
+}
+function persistFailedMessages(){save('letchat_failed_messages',failedCloudMessages);}
+function finalMessageMarkup(m){
+ const mine=!!current&&m.username===current.name;
+ const when=m.created_at?new Date(m.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):m.time||'';
+ const status=m.sending?'Sending…':(m.status==='delivered'?'Delivered':(m.id&&deliveryById[m.id])||'Sent');
+ const ticks=status==='Delivered'?'✓✓':status==='Sending…'?'':'✓';
+ const body=m.type==='sticker'?`<span class="stickerMessage" style="font-size:42px">${escapeHTML(String(m.text||''))}</span>`:`<span class="messageText">${escapeHTML(String(m.text??''))}</span>`;
+ return `<div class="bubble ${mine?'mine':''}"><b style="display:block;font-size:11px;margin-bottom:4px;color:${mine?'#4a3900':'#9a7100'}">${escapeHTML(m.username||'Guest')}</b>${body}<small>${escapeHTML(when)} ${mine?`${ticks} · ${status}`:''}</small></div>`;
+}
+function renderMessages(){
+ if(!$('messages'))return;
+ const failed=failedCloudMessages.map(m=>({...m,failed:true}));
+ $('messages').innerHTML=[...cloudMessages,...failed].map(m=>m.failed?`<div class="bubble mine"><b style="display:block;font-size:11px;margin-bottom:4px">${escapeHTML(m.username||'You')}</b>${m.type==='sticker'?`<span style="font-size:42px">${escapeHTML(String(m.text||''))}</span>`:escapeHTML(String(m.text??''))}<small>${escapeHTML(m.time||'')} · Failed - <button style="border:0;background:none;color:#8a3d00;text-decoration:underline;padding:0" onclick="retryFailedMessage('${encodeURIComponent(m.localId)}')">tap to retry</button></small></div>`:finalMessageMarkup(m)).join('')||'<div class="empty">No messages yet. Send the first message!</div>';
+ $('messages').scrollTop=$('messages').scrollHeight;
+}
+async function finalSendMessage(rawText,type='text',extra={}){
+ const input=$('messageInput');
+ // For typed messages, the actual input value is the source of truth.
+ const messageText=String(type==='text'&&input&&input.value.trim()?input.value:rawText??'').trim();
+ if(!messageText)return;
+ if(type!=='text'&&type!=='sticker'){alert('The shared Supabase messages table currently supports text and emoji stickers only.');return;}
+ const item={localId:'local-'+Date.now()+'-'+Math.random().toString(36).slice(2),username:current?.name||'Guest',text:messageText,type,time:new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),created_at:null};
+ if(!navigator.onLine){failedCloudMessages.push(item);persistFailedMessages();renderMessages();return;}
+ // Show a temporary sending row, but never leave it Pending after the request resolves.
+ const sending={...item,sending:true};
+ cloudMessages.push(sending);renderMessages();
+ try{
+  const payload={username:item.username,text:messageText,type:item.type,status:'sent'};
+  const {data,error}=await supabaseClient.from('messages').insert([payload]).select('id,username,text,created_at,type,status').single();
+  if(error)throw error;
+  cloudMessages=cloudMessages.filter(m=>m.localId!==item.localId);
+  if(data&&!cloudMessages.some(m=>String(m.id)===String(data.id)))cloudMessages.push(data);
+  if(data){deliveryById[data.id]='Sent';save('letchat_delivery_status',deliveryById);}
+  cloudMessages.sort((a,b)=>new Date(a.created_at||0)-new Date(b.created_at||0));save('letchat_cloud_cache',cloudMessages);
+  const c=chatObj();if(c){c.last=messageText;c.time=item.time;save('letchat_contacts',contacts);}
+ }catch(err){
+  console.error('Supabase message insert failed:',err);
+  cloudMessages=cloudMessages.filter(m=>m.localId!==item.localId);
+  failedCloudMessages.push(item);persistFailedMessages();
+ }finally{renderMessages();}
+}
+sendMessage=finalSendMessage;
+async function retryFailedMessage(encodedId){
+ const id=decodeURIComponent(encodedId),index=failedCloudMessages.findIndex(m=>m.localId===id);
+ if(index<0)return;
+ const item=failedCloudMessages.splice(index,1)[0];persistFailedMessages();
+ await finalSendMessage(item.text,item.type||'text');
+}
+$('sendForm').onsubmit=async function(e){
+ e.preventDefault();e.stopImmediatePropagation();
+ const input=$('messageInput'),typed=String(input?.value||'').trim();
+ if(!typed)return;
+ input.value='';await finalSendMessage(typed,'text');
+};
+// Subscribe to both INSERT and UPDATE. A different connected user receiving a new row
+// can acknowledge it; the sender's own echo only confirms the insert (Sent).
+if(cloudChannel&&typeof cloudChannel.unsubscribe==='function'){try{cloudChannel.unsubscribe();}catch(e){}}
+cloudChannel=null;
+startSupabaseRealtime=async function(){
+ ensureNetworkBanner();
+ if(!navigator.onLine){cloudMessages=read('letchat_cloud_cache',[]);cloudMessagesReady=true;renderMessages();return;}
+ const {data,error}=await supabaseClient.from('messages').select('id,username,text,created_at,type,status').order('created_at',{ascending:true}).limit(500);
+ if(!error){cloudMessages=data||[];cloudMessagesReady=true;save('letchat_cloud_cache',cloudMessages);}else{cloudMessages=read('letchat_cloud_cache',[]);cloudMessagesReady=true;console.error('Messages load failed:',error);}
+ renderMessages();
+ if(!cloudChannel){
+  cloudChannel=supabaseClient.channel('letchat-messages-live-v3')
+   .on('postgres_changes',{event:'INSERT',schema:'public',table:'messages'},async payload=>{
+    const m=payload.new;if(!m)return;
+    const existing=cloudMessages.find(x=>String(x.id)===String(m.id));
+    if(!existing)cloudMessages.push(m);else Object.assign(existing,m);
+    cloudMessages.sort((a,b)=>new Date(a.created_at||0)-new Date(b.created_at||0));save('letchat_cloud_cache',cloudMessages);
+    // A different active app user has received the row; request the Delivered status update.
+    if(m.username!==((current&&current.name)||'Guest')&&m.status!=='delivered'){
+     const {error:updateError}=await supabaseClient.from('messages').update({status:'delivered'}).eq('id',m.id);
+     if(updateError)console.warn('Delivery acknowledgement update was blocked. Check messages UPDATE RLS policy.',updateError);
+    }
+    renderMessages();
+   })
+   .on('postgres_changes',{event:'UPDATE',schema:'public',table:'messages'},payload=>{
+    const m=payload.new;if(!m)return;
+    const i=cloudMessages.findIndex(x=>String(x.id)===String(m.id));if(i>=0)cloudMessages[i]={...cloudMessages[i],...m};else cloudMessages.push(m);
+    if(m.status==='delivered')deliveryById[m.id]='Delivered';else if(m.status==='sent')deliveryById[m.id]='Sent';
+    save('letchat_delivery_status',deliveryById);save('letchat_cloud_cache',cloudMessages);renderMessages();
+   })
+   .subscribe(status=>{if(status==='SUBSCRIBED')console.log('Let Chat Realtime subscribed');});
+ }
+ await refreshRegisteredPhones();if($('phoneContactList'))renderPhoneContacts();
+};
+// Retry failed sends when the user taps retry; do not silently relabel failures as Pending.
+window.addEventListener('online',()=>{updateNetworkBanner();startSupabaseRealtime();});
+window.addEventListener('offline',updateNetworkBanner);
+// Keep the channel page entirely data-driven: only channels the user created/followed appear.
+const renderBeforeFinalChannel=render;
+render=function(){
+ if(tab==='channels'){
+  channels=(channels||[]).filter(c=>c&&String(c.name||'').trim());
+  const visible=channels.filter(c=>c.createdBy===current?.phone||followed.includes(c.name));
+  $('main').innerHTML='<div class="sectionTitle">Channels</div><button class="yellow" onclick="createChannelPrompt()">＋ Create channel</button>'+
+   (visible.length?visible.map(c=>`<div class="item" onclick="openChannel('${encodeURIComponent(c.name)}')">${avatar(c.name)}<div class="info"><b>${escapeHTML(c.name)}</b><span class="muted">${escapeHTML(c.description||'')}</span></div><span style="color:#FFC300">${followed.includes(c.name)?'Following':'Created'}</span></div>`).join(''):'<div class="empty">No channels yet. Create a channel to get started.</div>');
+  return;
+ }
+ renderBeforeFinalChannel();
+};
+
 </script>
 </body>
 </html>
